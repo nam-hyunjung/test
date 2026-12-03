@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>어르신 인지쑥쑥! 틀린그림 찾기</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 2D 애니메이션 느낌의 둥글고 가독성 좋은 한글 폰트 (주아체 & 노토산스) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --font-main: 'Jua', 'Noto Sans KR', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-main);
+      background: linear-gradient(135deg, #fff9e6 0%, #e6f7ff 50%, #ffeef5 100%);
+      min-height: 100vh;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      overflow-x: hidden;
+    }
+
+    /* 발랄한 2D 애니메이션풍 입체 버튼 */
+    .game-btn {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18);
+      border: 3px solid rgba(255, 255, 255, 0.85);
+    }
+    .game-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+    }
+    .game-btn:hover {
+      filter: brightness(1.04);
+    }
+
+    /* 8:3 비율 게임 캔버스 래퍼 */
+    .canvas-wrapper {
+      width: 100%;
+      max-width: 1280px;
+      aspect-ratio: 8 / 3;
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 14px 35px rgba(45, 75, 115, 0.18), 0 0 0 6px #ffffff;
+      background-color: #ffffff;
+    }
+
+    #gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    /* 피드백 오버레이 애니메이션 */
+    @keyframes popBounce {
+      0% { transform: scale(0.3); opacity: 0; }
+      50% { transform: scale(1.12); opacity: 1; }
+      70% { transform: scale(0.95); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes shakeHead {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      20% { transform: translateX(-14px) rotate(-6deg); }
+      40% { transform: translateX(14px) rotate(6deg); }
+      60% { transform: translateX(-10px) rotate(-4deg); }
+      80% { transform: translateX(10px) rotate(4deg); }
+    }
+
+    @keyframes clapHands {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      25% { transform: scale(1.22) rotate(-12deg); }
+      50% { transform: scale(0.95) rotate(8deg); }
+      75% { transform: scale(1.22) rotate(-8deg); }
+    }
+
+    @keyframes floatUp {
+      0% { transform: translateY(20px) scale(0.8); opacity: 0; }
+      30% { opacity: 1; }
+      100% { transform: translateY(-40px) scale(1.1); opacity: 0; }
+    }
+
+    .animate-pop {
+      animation: popBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .animate-shake {
+      animation: shakeHead 0.55s ease-in-out infinite;
+    }
+
+    .animate-clap {
+      animation: clapHands 0.4s ease-in-out infinite;
+    }
+
+    .confetti-emoji {
+      position: absolute;
+      font-size: 2.5rem;
+      animation: floatUp 1.8s ease-out forwards;
+      pointer-events: none;
+    }
+
+    /* 전면 카메라 PIP 창 */
+    #cameraPip {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      width: 170px;
+      height: 128px;
+      border-radius: 20px;
+      border: 5px solid #ff9f43;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      overflow: hidden;
+      z-index: 40;
+      background: #1e293b;
+      display: none;
+    }
+    #cameraVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* 거울 모드 */
+    }
+
+    /* 토스트 메시지 */
+    #toastBox {
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    /* 타이머 경고 깜빡임 */
+    @keyframes pulseRed {
+      0%, 100% { background-color: #ef4444; transform: scale(1); }
+      50% { background-color: #dc2626; transform: scale(1.06); }
+    }
+    .timer-danger {
+      animation: pulseRed 0.8s infinite;
+      color: #ffffff !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-2 sm:p-4">
+
+  <!-- ===================================================================== -->
+  <!-- 상단 헤더 & 컨트롤 바 (큰 글씨, 태블릿 터치 최적화) -->
+  <!-- ===================================================================== -->
+  <header class="w-full max-w-[1280px] bg-white/90 backdrop-blur rounded-3xl shadow-lg border-4 border-sky-200 px-4 py-3 mb-3 flex flex-wrap items-center justify-between gap-3">
+    <!-- 좌측: 게임 타이틀 및 현재 문제 선택 -->
+    <div class="flex items-center gap-3 flex-wrap">
+      <div class="bg-gradient-to-r from-amber-400 to-orange-500 text-white px-4 py-2 rounded-2xl shadow-md flex items-center gap-2">
+        <span class="text-2xl sm:text-3xl">🔍</span>
+        <h1 class="text-2xl sm:text-3xl tracking-wide drop-shadow">틀린그림 찾기</h1>
+      </div>
+
+      <select id="stageSelect" aria-label="문제 선택"
+        class="text-xl sm:text-2xl bg-sky-50 border-3 border-sky-300 text-slate-800 rounded-2xl px-4 py-2 font-bold focus:outline-none focus:ring-4 focus:ring-sky-300 cursor-pointer">
+        <!-- JS에서 문제 목록 자동 채움 -->
+      </select>
+    </div>
+
+    <!-- 중앙/우측: 상태 표시 (남은 시간, 찾은 개수, 점수) -->
+    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+      <div id="timerBadge" class="bg-amber-100 border-3 border-amber-400 text-amber-900 rounded-2xl px-4 py-2 flex items-center gap-2 text-xl sm:text-2xl shadow-sm">
+        <span>⏰</span>
+        <span id="timerText">60초</span>
+      </div>
+
+      <div class="bg-emerald-100 border-3 border-emerald-400 text-emerald-900 rounded-2xl px-4 py-2 flex items-center gap-2 text-xl sm:text-2xl shadow-sm">
+        <span>⭕</span>
+        <span id="foundText">0 / 5</span>
+      </div>
+
+      <div class="bg-purple-100 border-3 border-purple-400 text-purple-900 rounded-2xl px-4 py-2 flex items-center gap-2 text-xl sm:text-2xl shadow-sm">
+        <span>⭐</span>
+        <span id="scoreText">0점</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 메인 안내 배너 -->
+  <!-- ===================================================================== -->
+  <div class="w-full max-w-[1280px] mb-2 px-4 py-2 bg-gradient-to-r from-yellow-100 via-amber-50 to-yellow-100 border-2 border-amber-300 rounded-2xl text-center shadow-sm">
+    <p id="stageDesc" class="text-xl sm:text-2xl text-slate-800">
+      👉 왼쪽 그림과 비교해서 <span class="text-rose-600 underline decoration-4">오른쪽 그림</span>의 다른 곳 5군데를 눌러주세요!
+    </p>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 게임 화면 (화면 가운데 가로:세로 8:3 비율 Canvas) -->
+  <!-- ===================================================================== -->
+  <main class="w-full flex flex-col items-center justify-center flex-1 my-1">
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <!-- 8:3 내부 논리 해상도: 1600 x 600 -->
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- 좌/우 구분 라벨 -->
+      <div class="pointer-events-none absolute top-2 left-3 bg-sky-600/90 text-white text-lg sm:text-xl px-4 py-1 rounded-full shadow-md">
+        원본 그림 (왼쪽)
+      </div>
+      <div class="pointer-events-none absolute top-2 right-3 bg-rose-500/90 text-white text-lg sm:text-xl px-4 py-1 rounded-full shadow-md">
+        여기를 누르세요! (오른쪽)
+      </div>
+
+      <!-- 정답 피드백 오버레이 (2초간 박수 & 환호) -->
+      <div id="correctOverlay" class="hidden absolute inset-0 bg-emerald-500/35 backdrop-blur-[2px] flex flex-col items-center justify-center z-20 pointer-events-none">
+        <div class="bg-white/95 border-6 border-emerald-400 rounded-3xl px-8 py-5 shadow-2xl flex flex-col items-center animate-pop">
+          <div class="flex items-center gap-4 text-6xl sm:text-7xl mb-2">
+            <span class="animate-clap inline-block">👏</span>
+            <span class="inline-block">😄</span>
+            <span class="animate-clap inline-block">👏</span>
+          </div>
+          <p class="text-3xl sm:text-4xl text-emerald-600 tracking-wider">정답입니다! 잘하셨어요!</p>
+          <p id="correctDetail" class="text-xl sm:text-2xl text-slate-700 mt-1"></p>
+        </div>
+      </div>
+
+      <!-- 오답 피드백 오버레이 (2초간 찌푸린 얼굴 & 삐~) -->
+      <div id="wrongOverlay" class="hidden absolute inset-0 bg-rose-500/30 backdrop-blur-[1px] flex flex-col items-center justify-center z-20 pointer-events-none">
+        <div class="bg-white/95 border-6 border-rose-400 rounded-3xl px-8 py-5 shadow-2xl flex flex-col items-center animate-pop">
+          <div class="text-6xl sm:text-7xl mb-2 animate-shake">😖</div>
+          <p class="text-3xl sm:text-4xl text-rose-600 tracking-wider">삐~! 여기는 똑같아요!</p>
+          <p class="text-xl sm:text-2xl text-slate-600 mt-1">다른 곳을 천천히 찾아보세요</p>
+        </div>
+      </div>
+
+      <!-- 시작 전 안내 오버레이 -->
+      <div id="startOverlay" class="absolute inset-0 bg-slate-900/55 backdrop-blur-sm flex flex-col items-center justify-center z-30 p-4 text-center">
+        <div class="bg-white border-6 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-xl shadow-2xl animate-pop">
+          <div class="text-5xl sm:text-6xl mb-2">🎨✨</div>
+          <h2 id="startStageTitle" class="text-3xl sm:text-4xl text-slate-800 mb-2">1단계: 행복한 부부의 식탁</h2>
+          <p class="text-xl sm:text-2xl text-slate-600 mb-5">
+            제한 시간 <span class="text-rose-500">1분</span> 동안 오른쪽 그림에서<br>
+            다른 곳 <span class="text-emerald-600">5군데</span>를 찾아 터치해 주세요!
+          </p>
+          <button id="btnStartGame" class="game-btn bg-gradient-to-b from-emerald-400 to-emerald-600 text-white text-2xl sm:text-3xl px-10 py-4 rounded-2xl cursor-pointer">
+            ▶ 게임 시작하기
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 하단 큰 터치 버튼 바 (강의/태블릿 조작 최적화) -->
+  <!-- ===================================================================== -->
+  <footer class="w-full max-w-[1280px] mt-3 bg-white/90 backdrop-blur rounded-3xl shadow-lg border-4 border-amber-200 px-4 py-3 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+    <button id="btnHint" class="game-btn bg-gradient-to-b from-amber-400 to-amber-500 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+      <span>💡</span> 힌트 보기
+    </button>
+
+    <button id="btnRestart" class="game-btn bg-gradient-to-b from-sky-400 to-sky-600 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+      <span>🔄</span> 처음부터 다시
+    </button>
+
+    <button id="btnNextStage" class="game-btn bg-gradient-to-b from-violet-400 to-violet-600 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+      <span>⏭️</span> 다음 문제
+    </button>
+
+    <button id="btnSound" class="game-btn bg-gradient-to-b from-teal-400 to-teal-600 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+      <span>🔊</span> 소리 켜짐
+    </button>
+
+    <button id="btnCamera" class="game-btn bg-gradient-to-b from-pink-400 to-rose-500 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+      <span>📷</span> 내 얼굴 보기
+    </button>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- 전면 카메라 PIP 창 (playsinline, muted 필수 적용) -->
+  <!-- ===================================================================== -->
+  <div id="cameraPip">
+    <video id="cameraVideo" autoplay playsinline muted></video>
+    <button id="btnCloseCamera" aria-label="카메라 닫기"
+      class="absolute top-1 right-1 bg-rose-500 text-white rounded-full w-8 h-8 text-lg flex items-center justify-center shadow cursor-pointer">
+      ✕
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 부드러운 알림 토스트 (alert 대체) -->
+  <!-- ===================================================================== -->
+  <div id="toastBox" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 opacity-0 pointer-events-none bg-slate-800/95 text-white text-xl sm:text-2xl px-6 py-3 rounded-2xl shadow-2xl border-2 border-amber-300">
+    알림 메시지
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 게임 종료 결과 모달 (점수, 맞힌 개수, 틀린 문제 목록, 다시 하기 버튼) -->
+  <!-- ===================================================================== -->
+  <div id="resultModal" class="hidden fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white border-8 border-amber-300 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl animate-pop max-h-[90vh] overflow-y-auto">
+      <div class="text-center mb-4">
+        <div id="resultEmoji" class="text-6xl sm:text-7xl mb-2">🏆</div>
+        <h2 id="resultTitle" class="text-3xl sm:text-4xl text-slate-800">참 잘하셨습니다!</h2>
+        <p id="resultSubtitle" class="text-xl sm:text-2xl text-slate-600 mt-1">1단계: 행복한 부부의 식탁</p>
+      </div>
+
+      <!-- 점수 및 맞힌 개수 요약 카드 -->
+      <div class="grid grid-cols-3 gap-3 mb-5 text-center">
+        <div class="bg-purple-50 border-3 border-purple-300 rounded-2xl p-3">
+          <div class="text-lg sm:text-xl text-purple-700">최종 점수</div>
+          <div id="resScore" class="text-3xl sm:text-4xl text-purple-900 mt-1">100점</div>
+        </div>
+        <div class="bg-emerald-50 border-3 border-emerald-300 rounded-2xl p-3">
+          <div class="text-lg sm:text-xl text-emerald-700">맞힌 개수</div>
+          <div id="resFound" class="text-3xl sm:text-4xl text-emerald-900 mt-1">5 / 5</div>
+        </div>
+        <div class="bg-rose-50 border-3 border-rose-300 rounded-2xl p-3">
+          <div class="text-lg sm:text-xl text-rose-700">틀린 터치</div>
+          <div id="resWrongClicks" class="text-3xl sm:text-4xl text-rose-900 mt-1">0회</div>
+        </div>
+      </div>
+
+      <!-- 틀린(못 찾은) 문제 목록 -->
+      <div class="bg-slate-50 border-3 border-slate-200 rounded-2xl p-4 mb-6">
+        <h3 class="text-xl sm:text-2xl text-slate-800 mb-2 flex items-center gap-2">
+          <span>📋</span> <span id="missedListTitle">놓친 틀린 그림 목록</span>
+        </h3>
+        <ul id="missedList" class="space-y-2 text-lg sm:text-xl text-slate-700">
+          <!-- JS에서 동적으로 채움 -->
+        </ul>
+      </div>
+
+      <!-- 하단 버튼 -->
+      <div class="flex flex-wrap items-center justify-center gap-4">
+        <button id="btnModalRetry" class="game-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white text-2xl sm:text-3xl px-8 py-4 rounded-2xl cursor-pointer">
+          🔄 다시 하기
+        </button>
+        <button id="btnModalNext" class="game-btn bg-gradient-to-b from-emerald-400 to-emerald-600 text-white text-2xl sm:text-3xl px-8 py-4 rounded-2xl cursor-pointer">
+          ⏭️ 다음 문제로
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * [1] 문제 데이터 배열 (STAGES)
+     * -------------------------------------------------------------------------
+     * 강사님께서 문제 이름, 설명, 틀린 부분의 위치(x, y), 터치 범위(r),
+     * 오른쪽 그림의 변형 색상/옵션을 이곳에서 아주 쉽게 수정하실 수 있습니다.
+     * - 각 그림의 논리 좌표 크기: 가로 780 x 세로 600
+     * - 총 11개의 어르신 친화적 일상 테마 스테이지가 준비되어 있습니다.
+     * ========================================================================= */
+    const STAGES = [
+      {
+        id: 1,
+        title: "1단계: 행복한 부부의 식탁",
+        sceneType: "couple_dining",
+        description: "다정하게 식사하는 부부의 식탁에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "반찬 종류 (계란말이 → 생선구이)", x: 325, y: 405, r: 58, variant: "fish" },
+          { id: "d2", name: "반찬 색상 (빨간 김치 → 초록 시금치)", x: 465, y: 405, r: 55, rightColor: "#4ade80" },
+          { id: "d3", name: "의자 다리 페인팅 색상 (갈색 → 파란색)", x: 165, y: 525, r: 62, rightColor: "#3b82f6" },
+          { id: "d4", name: "포크와 수저 위치 (오른쪽 수저가 포크로 바뀜)", x: 560, y: 445, r: 58, variant: "fork" },
+          { id: "d5", name: "할머니 옷 색상 (분홍색 → 노란색)", x: 585, y: 300, r: 65, rightColor: "#facc15" }
+        ]
+      },
+      {
+        id: 2,
+        title: "2단계: 화창한 공원 산책길",
+        sceneType: "park_walk",
+        description: "맑은 날 공원 산책길에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "공원 벤치 색상 (갈색 → 하늘색)", x: 390, y: 430, r: 75, rightColor: "#38bdf8" },
+          { id: "d2", name: "나무 위 열매 (빨간 사과 → 노란 배)", x: 175, y: 200, r: 65, rightColor: "#fde047" },
+          { id: "d3", name: "강아지 목줄 색상 (빨간색 → 초록색)", x: 600, y: 465, r: 58, rightColor: "#22c55e" },
+          { id: "d4", name: "가로등 전구 모양 (동그라미 → 별 모양)", x: 645, y: 185, r: 60, variant: "star" },
+          { id: "d5", name: "하늘의 태양 (웃는 해 → 구름이 가림)", x: 420, y: 95, r: 62, variant: "cloud" }
+        ]
+      },
+      {
+        id: 3,
+        title: "3단계: 정겨운 시골 장독대",
+        sceneType: "country_yard",
+        description: "햇살 따뜻한 시골집 마당에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "큰 장독 뚜껑 색상 (갈색 → 빨간색)", x: 235, y: 375, r: 60, rightColor: "#ef4444" },
+          { id: "d2", name: "빨랫줄 셔츠 색상 (하늘색 → 주황색)", x: 540, y: 265, r: 62, rightColor: "#fb923c" },
+          { id: "d3", name: "지붕 위 굴뚝 연기 (연기 있음 → 연기 없음)", x: 225, y: 120, r: 65, variant: "no_smoke" },
+          { id: "d4", name: "마당 꽃 색깔 (노란 꽃 → 보라 꽃)", x: 430, y: 505, r: 60, rightColor: "#a855f7" },
+          { id: "d5", name: "담장 위 참새 (참새가 사라짐)", x: 655, y: 385, r: 58, variant: "no_bird" }
+        ]
+      },
+      {
+        id: 4,
+        title: "4단계: 포근한 거실의 오후",
+        sceneType: "cozy_livingroom",
+        description: "편안한 거실 풍경에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "벽시계 테두리 색상 (파란색 → 빨간색)", x: 180, y: 145, r: 60, rightColor: "#ef4444" },
+          { id: "d2", name: "TV 화면 그림 (산과 해 → 하트 모양)", x: 420, y: 245, r: 72, variant: "heart" },
+          { id: "d3", name: "소파 쿠션 색상 (노란색 → 연두색)", x: 175, y: 425, r: 60, rightColor: "#84cc16" },
+          { id: "d4", name: "화분 속 꽃 모양 (튤립 → 해바라기)", x: 645, y: 350, r: 62, variant: "sunflower" },
+          { id: "d5", name: "탁자 위 찻잔 색상 (하얀색 → 분홍색)", x: 420, y: 475, r: 56, rightColor: "#f472b6" }
+        ]
+      },
+      {
+        id: 5,
+        title: "5단계: 활기찬 시장 과일가게",
+        sceneType: "fruit_market",
+        description: "싱싱한 과일이 가득한 가게에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "천막 줄무늬 색상 (빨강 → 파랑)", x: 390, y: 105, r: 75, rightColor: "#2563eb" },
+          { id: "d2", name: "수박 모양 (줄무늬 수박 → 노란 멜론)", x: 195, y: 420, r: 65, rightColor: "#fde047" },
+          { id: "d3", name: "사과 바구니 (빨간 사과 → 초록 풋사과)", x: 400, y: 420, r: 65, rightColor: "#4ade80" },
+          { id: "d4", name: "가격표 숫자 (3000원 → 5000원)", x: 600, y: 255, r: 60, variant: "5000" },
+          { id: "d5", name: "바나나 다발 색상 (노란색 → 주황색 귤로 변경)", x: 605, y: 425, r: 65, variant: "orange" }
+        ]
+      },
+      {
+        id: 6,
+        title: "6단계: 시원한 바닷가 나들이",
+        sceneType: "sunny_beach",
+        description: "파도가 치는 여름 바닷가에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "파라솔 색상 (빨간색 → 보라색)", x: 220, y: 310, r: 75, rightColor: "#9333ea" },
+          { id: "d2", name: "물놀이 튜브 색상 (주황색 → 연두색)", x: 430, y: 465, r: 60, rightColor: "#4ade80" },
+          { id: "d3", name: "하늘 갈매기 (갈매기 1마리 사라짐)", x: 390, y: 120, r: 62, variant: "less_gull" },
+          { id: "d4", name: "바다 건너 등대 색상 (빨간 지붕 → 파란 지붕)", x: 635, y: 230, r: 65, rightColor: "#2563eb" },
+          { id: "d5", name: "모래성 깃발 색상 (노란 깃발 → 빨간 깃발)", x: 610, y: 440, r: 60, rightColor: "#ef4444" }
+        ]
+      },
+      {
+        id: 7,
+        title: "7단계: 고즈넉한 한옥 찻집",
+        sceneType: "hanok_tea",
+        description: "향긋한 차를 마시는 한옥 찻집에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "다과 접시 떡 색상 (분홍 송편 → 초록 쑥떡)", x: 390, y: 445, r: 60, rightColor: "#22c55e" },
+          { id: "d2", name: "찻주전자 색상 (청자색 → 갈색 토기)", x: 245, y: 405, r: 62, rightColor: "#92400e" },
+          { id: "d3", name: "방석 색상 (파란 방석 → 빨간 방석)", x: 600, y: 490, r: 68, rightColor: "#ef4444" },
+          { id: "d4", name: "창문 밖 보름달 (보름달 → 초승달)", x: 390, y: 165, r: 65, variant: "crescent" },
+          { id: "d5", name: "벽면 족자 그림 (매화 꽃 → 대나무)", x: 145, y: 205, r: 65, variant: "bamboo" }
+        ]
+      },
+      {
+        id: 8,
+        title: "8단계: 향기로운 봄날 꽃밭",
+        sceneType: "spring_garden",
+        description: "나비가 날아다니는 봄날 꽃밭에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "날아다니는 나비 색상 (노란 나비 → 파란 나비)", x: 225, y: 180, r: 60, rightColor: "#3b82f6" },
+          { id: "d2", name: "가운데 큰 꽃 (해바라기 → 분홍 코스모스)", x: 400, y: 375, r: 68, rightColor: "#f472b6" },
+          { id: "d3", name: "물뿌리개 색상 (초록색 → 빨간색)", x: 615, y: 450, r: 65, rightColor: "#ef4444" },
+          { id: "d4", name: "울타리 기둥 색상 (하얀색 → 노란색)", x: 140, y: 395, r: 62, rightColor: "#facc15" },
+          { id: "d5", name: "무지개 유무 (오른쪽 구름 뒤 무지개 사라짐)", x: 575, y: 140, r: 72, variant: "no_rainbow" }
+        ]
+      },
+      {
+        id: 9,
+        title: "9단계: 우리 동네 버스 정류장",
+        sceneType: "bus_stop",
+        description: "버스를 기다리는 정류장에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "신호등 불빛 (초록불 → 빨간불)", x: 145, y: 205, r: 62, rightColor: "#ef4444" },
+          { id: "d2", name: "버스 번호판 (100번 → 777번)", x: 545, y: 295, r: 65, variant: "777" },
+          { id: "d3", name: "버스 차체 색상 (파란 버스 → 초록 버스)", x: 550, y: 395, r: 75, rightColor: "#22c55e" },
+          { id: "d4", name: "정류장 의자 위 가방 (노란 가방 → 빨간 가방)", x: 280, y: 425, r: 58, rightColor: "#ef4444" },
+          { id: "d5", name: "정류장 표지판 모양 (동그라미 → 네모)", x: 255, y: 205, r: 58, variant: "square" }
+        ]
+      },
+      {
+        id: 10,
+        title: "10단계: 풍성한 명절 잔칫상",
+        sceneType: "holiday_feast",
+        description: "맛있는 음식이 가득한 명절 상차림에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "왼쪽 촛불 (불꽃 켜짐 → 불꽃 꺼짐)", x: 145, y: 280, r: 60, variant: "off" },
+          { id: "d2", name: "과일 접시 (빨간 사과 → 노란 배)", x: 270, y: 405, r: 60, rightColor: "#fde047" },
+          { id: "d3", name: "전 접시 모양 (동그랑땡 → 네모 산적)", x: 425, y: 410, r: 60, variant: "square" },
+          { id: "d4", name: "식혜 그릇 색상 (하얀 사기 → 파란 그릇)", x: 585, y: 405, r: 60, rightColor: "#38bdf8" },
+          { id: "d5", name: "병풍 속 태양 색상 (빨간 해 → 노란 달)", x: 390, y: 155, r: 65, rightColor: "#fde047" }
+        ]
+      },
+      {
+        id: 11,
+        title: "11단계: 손주와 즐거운 놀이터",
+        sceneType: "playground",
+        description: "손주와 함께 놀러 온 놀이터에서 오른쪽 그림의 다른 곳 5군데를 찾아보세요!",
+        diffs: [
+          { id: "d1", name: "미끄럼틀 색상 (노란색 → 주황색)", x: 225, y: 380, r: 75, rightColor: "#fb923c" },
+          { id: "d2", name: "하늘에 뜬 풍선 색상 (빨간 풍선 → 보라 풍선)", x: 405, y: 165, r: 60, rightColor: "#a855f7" },
+          { id: "d3", name: "모래놀이 양동이 (파란 양동이 → 연두 양동이)", x: 425, y: 495, r: 58, rightColor: "#4ade80" },
+          { id: "d4", name: "그네 의자 색상 (빨간색 → 파란색)", x: 625, y: 410, r: 62, rightColor: "#3b82f6" },
+          { id: "d5", name: "해님 표정 (웃는 얼굴 → 선글라스 낀 해)", x: 135, y: 105, r: 62, variant: "sunglasses" }
+        ]
+      }
+    ];
+
+    /* =========================================================================
+     * [2] 전역 상태 및 상수 설정
+     * ========================================================================= */
+    const LOGICAL_WIDTH = 1600;   // 8:3 비율 (가로 1600)
+    const LOGICAL_HEIGHT = 600;   // 8:3 비율 (세로 600)
+    const PANEL_WIDTH = 780;      // 좌측(0~780), 중앙구분(780~820), 우측(820~1600)
+    const RIGHT_OFFSET_X = 820;
+    const STAGE_TIME_LIMIT = 60;  // 한 판에 1분 (60초)
+    const FEEDBACK_DURATION = 2000; // 피드백 2초간 표시
+
+    let currentStageIndex = 0;
+    let foundDiffIds = new Set();
+    let wrongClicks = 0;
+    let score = 0;
+    let timeLeft = STAGE_TIME_LIMIT;
+    let timerInterval = null;
+    let isPlaying = false;
+    let isFeedbackActive = false;
+    let soundEnabled = true;
+
+    // 시각 효과 상태
+    let wrongMark = null;      // { x, y, expireAt }
+    let hintTarget = null;     // { x, y, r, expireAt }
+    let animFrameId = null;
+
+    // DOM 요소 참조
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const stageSelect = document.getElementById('stageSelect');
+    const stageDesc = document.getElementById('stageDesc');
+    const timerBadge = document.getElementById('timerBadge');
+    const timerText = document.getElementById('timerText');
+    const foundText = document.getElementById('foundText');
+    const scoreText = document.getElementById('scoreText');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const startStageTitle = document.getElementById('startStageTitle');
+    const correctOverlay = document.getElementById('correctOverlay');
+    const correctDetail = document.getElementById('correctDetail');
+    const wrongOverlay = document.getElementById('wrongOverlay');
+
+    const resultModal = document.getElementById('resultModal');
+    const resultEmoji = document.getElementById('resultEmoji');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultSubtitle = document.getElementById('resultSubtitle');
+    const resScore = document.getElementById('resScore');
+    const resFound = document.getElementById('resFound');
+    const resWrongClicks = document.getElementById('resWrongClicks');
+    const missedList = document.getElementById('missedList');
+    const missedListTitle = document.getElementById('missedListTitle');
+
+    const cameraPip = document.getElementById('cameraPip');
+    const cameraVideo = document.getElementById('cameraVideo');
+    let mediaStream = null;
+
+    /* =========================================================================
+     * [3] Web Audio API 사운드 합성기 (외부 파일 없이 100% 동작)
+     * - 정답: 2초간 경쾌한 환호 팡파레 + 박수 소리
+     * - 오답: 2초간 명확한 "삐~" 부저 소리
+     * ========================================================================= */
+    let audioCtx = null;
+
+    function ensureAudioContext() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        console.warn("오디오 초기화 불가:", e);
+      }
+    }
+
+    // 정답 효과음: 박수 소리 + 환호성 멜로디 (약 2초)
+    function playCorrectSound() {
+      if (!soundEnabled) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+
+      // 1) 밝은 팡파레 멜로디 (도-미-솔-높은도)
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.11 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.55);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.6);
+      });
+
+      // 2) 박수 소리 (필터링된 노이즈 버스트 여러 번, 약 1.8초간 지속)
+      const bufferSize = audioCtx.sampleRate * 0.12;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.03));
+      }
+
+      const clapTimes = [0.15, 0.32, 0.48, 0.65, 0.82, 1.0, 1.18, 1.38, 1.58, 1.75];
+      clapTimes.forEach((t) => {
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1100 + Math.random() * 500;
+        filter.Q.value = 1.2;
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.28, now + t);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + t + 0.11);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start(now + t);
+      });
+
+      // 3) 따뜻한 환호성 화음 패드 (와~ 느낌)
+      [523.25, 659.25, 783.99].forEach((freq) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + 0.35);
+        osc.frequency.linearRampToValueAtTime(freq * 1.02, now + 1.8);
+
+        gain.gain.setValueAtTime(0.001, now + 0.35);
+        gain.gain.linearRampToValueAtTime(0.08, now + 0.6);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.95);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + 0.35);
+        osc.stop(now + 2.0);
+      });
+    }
+
+    // 오답 효과음: 명확한 "삐~~~" 소리 (2초간)
+    function playWrongSound() {
+      if (!soundEnabled) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(185, now + 1.85);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(850, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.05);
+      gain.gain.setValueAtTime(0.20, now + 1.6);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.95);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 2.0);
+    }
+
+    // 버튼 클릭/알림용 짧은 효과음
+    function playPopSound() {
+      if (!soundEnabled) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(600, now);
+      osc.frequency.exponentialRampToValueAtTime(900, now + 0.08);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    /* =========================================================================
+     * [4] 2D 애니메이션풍 도형 그리기 유틸리티
+     * ========================================================================= */
+    function drawRoundRect(c, x, y, w, h, r, fill, stroke = '#334155', lineWidth = 4) {
+      c.beginPath();
+      c.roundRect(x, y, w, h, r);
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke && lineWidth > 0) { c.strokeStyle = stroke; c.lineWidth = lineWidth; c.stroke(); }
+    }
+
+    function drawCircle(c, x, y, r, fill, stroke = '#334155', lineWidth = 4) {
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke && lineWidth > 0) { c.strokeStyle = stroke; c.lineWidth = lineWidth; c.stroke(); }
+    }
+
+    function drawEllipse(c, x, y, rx, ry, fill, stroke = '#334155', lineWidth = 4) {
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke && lineWidth > 0) { c.strokeStyle = stroke; c.lineWidth = lineWidth; c.stroke(); }
+    }
+
+    function drawStar(c, cx, cy, spikes, outerR, innerR, fill, stroke = '#334155') {
+      let rot = Math.PI / 2 * 3;
+      let x = cx, y = cy;
+      const step = Math.PI / spikes;
+      c.beginPath();
+      c.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        x = cx + Math.cos(rot) * outerR;
+        y = cy + Math.sin(rot) * outerR;
+        c.lineTo(x, y);
+        rot += step;
+        x = cx + Math.cos(rot) * innerR;
+        y = cy + Math.sin(rot) * innerR;
+        c.lineTo(x, y);
+        rot += step;
+      }
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      c.strokeStyle = stroke;
+      c.lineWidth = 4;
+      c.stroke();
+    }
+
+    function drawCloud(c, x, y, scale = 1) {
+      c.save();
+      c.translate(x, y);
+      c.scale(scale, scale);
+      c.fillStyle = '#ffffff';
+      c.strokeStyle = '#94a3b8';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(0, 0, 28, 0, Math.PI * 2);
+      c.arc(28, -10, 32, 0, Math.PI * 2);
+      c.arc(60, 0, 26, 0, Math.PI * 2);
+      c.arc(28, 12, 26, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    function drawFlower(c, x, y, petalColor, centerColor = '#facc15', scale = 1) {
+      c.save();
+      c.translate(x, y);
+      c.scale(scale, scale);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3;
+        drawCircle(c, Math.cos(ang) * 18, Math.sin(ang) * 18, 13, petalColor, '#334155', 3);
+      }
+      drawCircle(c, 0, 0, 12, centerColor, '#334155', 3);
+      c.restore();
+    }
+
+    function drawCuteFace(c, x, y, skinColor = '#fed7aa', hairColor = '#cbd5e1', isGrandma = false) {
+      // 머리카락
+      if (isGrandma) {
+        drawCircle(c, x + 28, y - 22, 18, hairColor, '#334155', 4); // 쪽진 머리
+      }
+      drawCircle(c, x, y - 6, 42, hairColor, '#334155', 4);
+      // 얼굴
+      drawCircle(c, x, y + 4, 36, skinColor, '#334155', 4);
+      // 앞머리
+      c.beginPath();
+      c.arc(x, y - 4, 36, Math.PI * 1.1, Math.PI * 1.9);
+      c.fillStyle = hairColor;
+      c.fill();
+      // 웃는 눈
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 4;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(x - 13, y + 2, 6, Math.PI, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(x + 13, y + 2, 6, Math.PI, Math.PI * 2);
+      c.stroke();
+      // 볼터치
+      drawEllipse(c, x - 20, y + 12, 7, 4, '#fda4af', null, 0);
+      drawEllipse(c, x + 20, y + 12, 7, 4, '#fda4af', null, 0);
+      // 웃는 입
+      c.beginPath();
+      c.arc(x, y + 14, 10, 0.1 * Math.PI, 0.9 * Math.PI);
+      c.stroke();
+    }
+
+    /* =========================================================================
+     * [5] 11개 스테이지 2D 일러스트 렌더러
+     * - isRight = false (왼쪽 원본), isRight = true (오른쪽 변형본)
+     * - STAGES 배열의 diffs 값을 읽어 오른쪽 그림을 자동으로 다르게 그립니다.
+     * ========================================================================= */
+    function drawStageScene(c, stage, isRight) {
+      const diffs = stage.diffs;
+      c.save();
+      // 패널 영역 클리핑 (780 x 600)
+      c.beginPath();
+      c.rect(0, 0, PANEL_WIDTH, LOGICAL_HEIGHT);
+      c.clip();
+
+      switch (stage.sceneType) {
+        case 'couple_dining':
+          drawCoupleDining(c, diffs, isRight);
+          break;
+        case 'park_walk':
+          drawParkWalk(c, diffs, isRight);
+          break;
+        case 'country_yard':
+          drawCountryYard(c, diffs, isRight);
+          break;
+        case 'cozy_livingroom':
+          drawCozyLivingroom(c, diffs, isRight);
+          break;
+        case 'fruit_market':
+          drawFruitMarket(c, diffs, isRight);
+          break;
+        case 'sunny_beach':
+          drawSunnyBeach(c, diffs, isRight);
+          break;
+        case 'hanok_tea':
+          drawHanokTea(c, diffs, isRight);
+          break;
+        case 'spring_garden':
+          drawSpringGarden(c, diffs, isRight);
+          break;
+        case 'bus_stop':
+          drawBusStop(c, diffs, isRight);
+          break;
+        case 'holiday_feast':
+          drawHolidayFeast(c, diffs, isRight);
+          break;
+        case 'playground':
+          drawPlayground(c, diffs, isRight);
+          break;
+      }
+
+      c.restore();
+    }
+
+    // 1단계: 행복한 부부의 식탁
+    function drawCoupleDining(c, diffs, isRight) {
+      // 따뜻한 벽지 & 바닥
+      c.fillStyle = '#fef3c7';
+      c.fillRect(0, 0, 780, 440);
+      c.fillStyle = '#fde68a';
+      c.fillRect(0, 440, 780, 160);
+
+      // 창문
+      drawRoundRect(c, 285, 55, 210, 155, 16, '#bae6fd', '#92400e', 6);
+      drawCircle(c, 440, 100, 22, '#fde047', '#f59e0b', 3);
+      drawCloud(c, 320, 125, 0.55);
+      c.strokeStyle = '#92400e';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.moveTo(390, 55); c.lineTo(390, 210);
+      c.moveTo(285, 132); c.lineTo(495, 132);
+      c.stroke();
+
+      // 왼쪽 의자 (d3: 의자 다리 페인팅 색상)
+      const chairLegColor = isRight ? diffs[2].rightColor : '#b45309';
+      drawRoundRect(c, 115, 280, 30, 175, 10, '#d97706'); // 등받이
+      drawRoundRect(c, 120, 440, 115, 24, 8, '#d97706'); // 좌판
+      drawRoundRect(c, 130, 464, 18, 95, 6, chairLegColor); // 앞다리
+      drawRoundRect(c, 195, 464, 18, 95, 6, chairLegColor); // 뒷다리
+
+      // 오른쪽 의자
+      drawRoundRect(c, 635, 280, 30, 175, 10, '#d97706');
+      drawRoundRect(c, 545, 440, 115, 24, 8, '#d97706');
+      drawRoundRect(c, 565, 464, 18, 95, 6, '#b45309');
+      drawRoundRect(c, 630, 464, 18, 95, 6, '#b45309');
+
+      // 할아버지 (왼쪽)
+      drawRoundRect(c, 145, 265, 105, 155, 36, '#60a5fa'); // 파란 스웨터
+      drawCuteFace(c, 198, 220, '#fed7aa', '#e2e8f0', false);
+
+      // 할머니 (오른쪽 - d5: 옷 색상)
+      const grandmaShirt = isRight ? diffs[4].rightColor : '#f472b6';
+      drawRoundRect(c, 530, 265, 105, 155, 36, grandmaShirt);
+      drawCuteFace(c, 582, 220, '#fed7aa', '#cbd5e1', true);
+
+      // 식탁
+      drawRoundRect(c, 220, 455, 24, 110, 8, '#92400e');
+      drawRoundRect(c, 536, 455, 24, 110, 8, '#92400e');
+      drawRoundRect(c, 180, 360, 420, 110, 20, '#fffbeb', '#b45309', 6);
+      drawRoundRect(c, 180, 450, 420, 24, 8, '#d97706', '#78350f', 4);
+
+      // 밥그릇 2개
+      drawEllipse(c, 255, 430, 36, 18, '#ffffff', '#334155', 4);
+      drawEllipse(c, 255, 422, 26, 12, '#f8fafc', '#cbd5e1', 2);
+      drawEllipse(c, 515, 430, 36, 18, '#ffffff', '#334155', 4);
+      drawEllipse(c, 515, 422, 26, 12, '#f8fafc', '#cbd5e1', 2);
+
+      // d1: 반찬 종류 (왼쪽: 노란 계란말이 / 오른쪽: 파란 생선구이)
+      drawEllipse(c, 325, 405, 44, 24, '#e0f2fe', '#334155', 4);
+      if (isRight) {
+        // 생선구이
+        drawEllipse(c, 320, 405, 28, 12, '#60a5fa', '#1e3a8a', 3);
+        c.beginPath();
+        c.moveTo(348, 405); c.lineTo(362, 394); c.lineTo(362, 416); c.closePath();
+        c.fillStyle = '#60a5fa'; c.fill(); c.stroke();
+        drawCircle(c, 305, 403, 3, '#1e293b', null, 0);
+      } else {
+        // 계란말이 3조각
+        drawRoundRect(c, 296, 395, 18, 20, 5, '#fde047', '#b45309', 3);
+        drawRoundRect(c, 318, 395, 18, 20, 5, '#fde047', '#b45309', 3);
+        drawRoundRect(c, 340, 395, 18, 20, 5, '#fde047', '#b45309', 3);
+      }
+
+      // d2: 반찬 색상 (왼쪽: 빨간 김치 / 오른쪽: 초록 시금치)
+      drawEllipse(c, 465, 405, 42, 22, '#fef9c3', '#334155', 4);
+      const banchanColor = isRight ? diffs[1].rightColor : '#ef4444';
+      drawEllipse(c, 455, 405, 16, 10, banchanColor, '#334155', 2);
+      drawEllipse(c, 474, 402, 16, 10, banchanColor, '#334155', 2);
+      drawEllipse(c, 465, 411, 15, 9, banchanColor, '#334155', 2);
+
+      // d4: 오른쪽 수저 → 포크로 변형
+      // 왼쪽 수저(고정)
+      drawRoundRect(c, 200, 420, 8, 34, 4, '#cbd5e1', '#334155', 2);
+      drawEllipse(c, 204, 414, 7, 10, '#cbd5e1', '#334155', 2);
+      // 오른쪽 수저/포크
+      if (isRight) {
+        // 포크 (노란 손잡이 + 갈퀴 3개)
+        drawRoundRect(c, 558, 434, 10, 30, 4, '#f59e0b', '#334155', 2);
+        c.strokeStyle = '#334155'; c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(555, 434); c.lineTo(571, 434);
+        c.moveTo(555, 434); c.lineTo(555, 416);
+        c.moveTo(563, 434); c.lineTo(563, 416);
+        c.moveTo(571, 434); c.lineTo(571, 416);
+        c.stroke();
+      } else {
+        // 은색 숟가락
+        drawRoundRect(c, 558, 434, 8, 30, 4, '#cbd5e1', '#334155', 2);
+        drawEllipse(c, 562, 424, 8, 12, '#cbd5e1', '#334155', 2);
+      }
+    }
+
+    // 2단계: 화창한 공원 산책길
+    function drawParkWalk(c, diffs, isRight) {
+      // 하늘 & 잔디 & 길
+      c.fillStyle = '#bae6fd'; c.fillRect(0, 0, 780, 340);
+      c.fillStyle = '#86efac'; c.fillRect(0, 340, 780, 260);
+      c.fillStyle = '#fed7aa'; c.fillRect(0, 470, 780, 110);
+
+      // d5: 태양 vs 구름
+      if (isRight) {
+        drawCloud(c, 390, 95, 1.35);
+      } else {
+        drawCircle(c, 420, 95, 42, '#fde047', '#f59e0b', 5);
+        c.strokeStyle = '#b45309'; c.lineWidth = 4;
+        c.beginPath(); c.arc(420, 100, 14, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+        drawCircle(c, 408, 88, 4, '#b45309', null, 0);
+        drawCircle(c, 432, 88, 4, '#b45309', null, 0);
+      }
+      drawCloud(c, 90, 85, 0.9);
+
+      // 큰 나무 (왼쪽)
+      drawRoundRect(c, 150, 260, 50, 180, 12, '#92400e');
+      drawCircle(c, 175, 200, 95, '#22c55e', '#15803d', 5);
+      drawCircle(c, 115, 225, 55, '#22c55e', '#15803d', 5);
+      drawCircle(c, 235, 225, 55, '#22c55e', '#15803d', 5);
+
+      // d2: 나무 열매 색상 (빨간 사과 vs 노란 배)
+      const fruitColor = isRight ? diffs[1].rightColor : '#ef4444';
+      drawCircle(c, 145, 175, 16, fruitColor, '#334155', 3);
+      drawCircle(c, 205, 185, 16, fruitColor, '#334155', 3);
+      drawCircle(c, 175, 230, 16, fruitColor, '#334155', 3);
+
+      // d1: 공원 벤치 색상
+      const benchColor = isRight ? diffs[0].rightColor : '#d97706';
+      drawRoundRect(c, 300, 440, 16, 70, 4, '#475569');
+      drawRoundRect(c, 464, 440, 16, 70, 4, '#475569');
+      drawRoundRect(c, 285, 375, 210, 42, 10, benchColor);
+      drawRoundRect(c, 280, 425, 220, 28, 8, benchColor);
+
+      // d4: 가로등 전구 (동그라미 vs 별)
+      drawRoundRect(c, 637, 210, 16, 265, 6, '#475569');
+      if (isRight) {
+        drawStar(c, 645, 185, 5, 36, 16, '#fde047', '#b45309');
+      } else {
+        drawCircle(c, 645, 185, 30, '#fef08a', '#b45309', 4);
+      }
+
+      // 귀여운 강아지 (d3: 목줄 색상)
+      const collarColor = isRight ? diffs[2].rightColor : '#ef4444';
+      drawRoundRect(c, 555, 460, 75, 42, 20, '#fcd34d'); // 몸통
+      drawRoundRect(c, 562, 495, 14, 30, 6, '#fcd34d');
+      drawRoundRect(c, 608, 495, 14, 30, 6, '#fcd34d');
+      drawCircle(c, 630, 445, 26, '#fcd34d'); // 머리
+      drawEllipse(c, 618, 448, 8, 16, '#b45309'); // 귀
+      drawCircle(c, 640, 440, 4, '#1e293b', null, 0);
+      drawCircle(c, 653, 448, 5, '#1e293b', null, 0);
+      // 목줄
+      drawRoundRect(c, 598, 458, 32, 14, 6, collarColor, '#334155', 3);
+    }
+
+    // 3단계: 정겨운 시골 장독대
+    function drawCountryYard(c, diffs, isRight) {
+      c.fillStyle = '#dbeafe'; c.fillRect(0, 0, 780, 320);
+      c.fillStyle = '#fef3c7'; c.fillRect(0, 320, 780, 280);
+
+      // 기와집
+      drawRoundRect(c, 65, 210, 260, 175, 8, '#fff7ed');
+      // 지붕
+      c.beginPath();
+      c.moveTo(40, 225); c.lineTo(195, 130); c.lineTo(350, 225); c.closePath();
+      c.fillStyle = '#475569'; c.fill(); c.strokeStyle = '#1e293b'; c.lineWidth = 5; c.stroke();
+      // 굴뚝 (d3: 연기 유무)
+      drawRoundRect(c, 210, 135, 32, 48, 4, '#9a3412');
+      if (!isRight) {
+        drawCircle(c, 225, 112, 16, '#ffffff', '#94a3b8', 3);
+        drawCircle(c, 245, 90, 22, '#ffffff', '#94a3b8', 3);
+      }
+
+      // 돌담
+      drawRoundRect(c, 355, 345, 425, 80, 8, '#cbd5e1', '#64748b', 4);
+
+      // d5: 담장 위 참새 (오른쪽은 사라짐)
+      if (!isRight) {
+        drawEllipse(c, 655, 385, 24, 16, '#a16207');
+        drawCircle(c, 635, 375, 12, '#a16207');
+        c.beginPath(); c.moveTo(623, 375); c.lineTo(613, 379); c.lineTo(623, 383); c.fillStyle = '#f59e0b'; c.fill();
+        drawCircle(c, 632, 373, 3, '#1e293b', null, 0);
+      }
+
+      // 장독대 받침 & 장독들
+      drawRoundRect(c, 85, 470, 240, 42, 8, '#94a3b8');
+      // 작은 장독
+      drawEllipse(c, 145, 435, 34, 42, '#78350f');
+      drawRoundRect(c, 118, 388, 54, 16, 6, '#451a03');
+      // 큰 장독 (d1: 뚜껑 색상)
+      drawEllipse(c, 235, 425, 45, 52, '#78350f');
+      const lidColor = isRight ? diffs[0].rightColor : '#451a03';
+      drawRoundRect(c, 198, 366, 74, 22, 8, lidColor);
+
+      // 빨랫줄 & 셔츠 (d2: 셔츠 색상)
+      c.strokeStyle = '#475569'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(370, 215); c.lineTo(720, 215); c.stroke();
+      // 왼쪽 수건(고정)
+      drawRoundRect(c, 415, 215, 56, 70, 6, '#fbcfe8');
+      // 오른쪽 셔츠(변형)
+      const shirtColor = isRight ? diffs[1].rightColor : '#38bdf8';
+      drawRoundRect(c, 505, 215, 72, 85, 10, shirtColor);
+      drawRoundRect(c, 485, 222, 26, 40, 8, shirtColor);
+      drawRoundRect(c, 571, 222, 26, 40, 8, shirtColor);
+
+      // d4: 마당 꽃밭 색깔
+      const flowerColor = isRight ? diffs[3].rightColor : '#fde047';
+      drawFlower(c, 405, 505, flowerColor, '#f97316', 0.95);
+      drawFlower(c, 460, 515, flowerColor, '#f97316', 0.95);
+    }
+
+    // 4단계: 포근한 거실의 오후
+    function drawCozyLivingroom(c, diffs, isRight) {
+      c.fillStyle = '#fff1f2'; c.fillRect(0, 0, 780, 420);
+      c.fillStyle = '#fed7aa'; c.fillRect(0, 420, 780, 180);
+
+      // d1: 벽시계 테두리 색상
+      const clockRim = isRight ? diffs[0].rightColor : '#3b82f6';
+      drawCircle(c, 180, 145, 48, clockRim);
+      drawCircle(c, 180, 145, 36, '#ffffff', '#334155', 3);
+      c.strokeStyle = '#1e293b'; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(180, 145); c.lineTo(180, 120); c.moveTo(180, 145); c.lineTo(202, 145); c.stroke();
+
+      // d2: TV 화면 그림
+      drawRoundRect(c, 310, 165, 220, 150, 18, '#334155');
+      drawRoundRect(c, 326, 180, 188, 120, 10, '#e0f2fe');
+      if (isRight) {
+        // 큰 하트
+        c.fillStyle = '#f43f5e';
+        c.beginPath();
+        c.moveTo(420, 270);
+        c.bezierCurveTo(370, 230, 375, 195, 420, 220);
+        c.bezierCurveTo(465, 195, 470, 230, 420, 270);
+        c.fill();
+      } else {
+        // 산과 해
+        drawCircle(c, 475, 208, 16, '#fde047', '#f59e0b', 2);
+        c.beginPath(); c.moveTo(335, 295); c.lineTo(405, 215); c.lineTo(475, 295); c.closePath();
+        c.fillStyle = '#22c55e'; c.fill();
+      }
+      // TV 장식장
+      drawRoundRect(c, 295, 325, 250, 85, 12, '#b45309');
+
+      // 소파 & 쿠션 (d3: 쿠션 색상)
+      drawRoundRect(c, 55, 345, 200, 150, 22, '#60a5fa');
+      drawRoundRect(c, 55, 425, 200, 75, 16, '#3b82f6');
+      const cushionColor = isRight ? diffs[2].rightColor : '#fde047';
+      drawRoundRect(c, 145, 395, 62, 62, 14, cushionColor);
+
+      // 거실 탁자 & 찻잔 (d5: 찻잔 색상)
+      drawRoundRect(c, 320, 485, 200, 65, 14, '#d97706');
+      const cupColor = isRight ? diffs[4].rightColor : '#ffffff';
+      drawRoundRect(c, 398, 450, 44, 42, 10, cupColor);
+      c.strokeStyle = '#334155'; c.lineWidth = 4;
+      c.beginPath(); c.arc(442, 470, 12, -Math.PI / 2, Math.PI / 2); c.stroke();
+
+      // 화분 (d4: 튤립 vs 해바라기)
+      drawRoundRect(c, 608, 415, 74, 80, 12, '#ea580c');
+      c.strokeStyle = '#15803d'; c.lineWidth = 8;
+      c.beginPath(); c.moveTo(645, 415); c.lineTo(645, 350); c.stroke();
+      if (isRight) {
+        drawFlower(c, 645, 340, '#facc15', '#78350f', 1.3);
+      } else {
+        drawCircle(c, 645, 340, 26, '#f43f5e');
+        c.beginPath(); c.moveTo(622, 330); c.lineTo(645, 312); c.lineTo(668, 330); c.fillStyle = '#f43f5e'; c.fill();
+      }
+    }
+
+    // 5단계: 활기찬 시장 과일가게
+    function drawFruitMarket(c, diffs, isRight) {
+      c.fillStyle = '#fef9c3'; c.fillRect(0, 0, 780, 600);
+
+      // d1: 천막 줄무늬 색상
+      const awningColor = isRight ? diffs[0].rightColor : '#ef4444';
+      for (let i = 0; i < 8; i++) {
+        drawRoundRect(c, 30 + i * 90, 45, 90, 115, 18, i % 2 === 0 ? awningColor : '#ffffff');
+      }
+
+      // d4: 가격표 숫자
+      drawRoundRect(c, 520, 200, 165, 95, 16, '#ffffff', '#ef4444', 6);
+      c.fillStyle = '#1e293b';
+      c.font = 'bold 42px Jua, sans-serif';
+      c.textAlign = 'center';
+      c.fillText(isRight ? '5000원' : '3000원', 602, 262);
+
+      // 진열대
+      drawRoundRect(c, 60, 465, 660, 105, 16, '#b45309');
+
+      // d2: 수박 vs 노란 멜론
+      const melonColor = isRight ? diffs[1].rightColor : '#16a34a';
+      drawCircle(c, 195, 415, 58, melonColor);
+      if (!isRight) {
+        c.strokeStyle = '#14532d'; c.lineWidth = 6;
+        c.beginPath(); c.arc(195, 415, 40, -1, 1); c.stroke();
+        c.beginPath(); c.arc(195, 415, 40, Math.PI - 1, Math.PI + 1); c.stroke();
+      }
+
+      // d3: 사과 바구니 (빨간 사과 vs 초록 풋사과)
+      drawRoundRect(c, 325, 415, 150, 60, 14, '#d97706');
+      const appleColor = isRight ? diffs[2].rightColor : '#ef4444';
+      drawCircle(c, 365, 405, 24, appleColor);
+      drawCircle(c, 405, 398, 24, appleColor);
+      drawCircle(c, 440, 408, 24, appleColor);
+
+      // d5: 바나나 vs 주황 귤
+      drawRoundRect(c, 530, 415, 150, 60, 14, '#d97706');
+      if (isRight) {
+        drawCircle(c, 575, 405, 22, '#fb923c');
+        drawCircle(c, 615, 398, 22, '#fb923c');
+        drawCircle(c, 645, 408, 22, '#fb923c');
+      } else {
+        c.strokeStyle = '#facc15'; c.lineWidth = 22; c.lineCap = 'round';
+        c.beginPath(); c.arc(610, 385, 40, 0.3 * Math.PI, 0.85 * Math.PI); c.stroke();
+        c.strokeStyle = '#ca8a04'; c.lineWidth = 4;
+        c.beginPath(); c.arc(610, 385, 40, 0.3 * Math.PI, 0.85 * Math.PI); c.stroke();
+      }
+    }
+
+    // 6단계: 시원한 바닷가 나들이
+    function drawSunnyBeach(c, diffs, isRight) {
+      c.fillStyle = '#bae6fd'; c.fillRect(0, 0, 780, 260);
+      c.fillStyle = '#38bdf8'; c.fillRect(0, 260, 780, 145);
+      c.fillStyle = '#fde68a'; c.fillRect(0, 405, 780, 195);
+
+      // d3: 하늘 갈매기
+      c.strokeStyle = '#334155'; c.lineWidth = 5; c.lineCap = 'round';
+      // 왼쪽 갈매기(고정)
+      c.beginPath(); c.arc(240, 110, 16, Math.PI, Math.PI * 1.8); c.stroke();
+      c.beginPath(); c.arc(272, 110, 16, Math.PI * 1.2, Math.PI * 2); c.stroke();
+      // 중앙 갈매기 (오른쪽은 사라짐)
+      if (!isRight) {
+        c.beginPath(); c.arc(375, 125, 18, Math.PI, Math.PI * 1.8); c.stroke();
+        c.beginPath(); c.arc(411, 125, 18, Math.PI * 1.2, Math.PI * 2); c.stroke();
+      }
+
+      // d4: 등대
+      drawRoundRect(c, 610, 210, 50, 130, 8, '#ffffff');
+      drawRoundRect(c, 610, 250, 50, 25, 0, '#ef4444', '#334155', 2);
+      const lighthouseRoof = isRight ? diffs[3].rightColor : '#ef4444';
+      c.beginPath(); c.moveTo(600, 215); c.lineTo(635, 165); c.lineTo(670, 215); c.closePath();
+      c.fillStyle = lighthouseRoof; c.fill(); c.strokeStyle = '#334155'; c.lineWidth = 4; c.stroke();
+
+      // d1: 파라솔
+      drawRoundRect(c, 214, 310, 12, 180, 4, '#92400e');
+      const parasolColor = isRight ? diffs[0].rightColor : '#ef4444';
+      c.beginPath(); c.arc(220, 325, 95, Math.PI, Math.PI * 2); c.closePath();
+      c.fillStyle = parasolColor; c.fill(); c.strokeStyle = '#334155'; c.lineWidth = 5; c.stroke();
+
+      // d2: 튜브 색상
+      const tubeColor = isRight ? diffs[1].rightColor : '#fb923c';
+      drawCircle(c, 430, 470, 46, tubeColor);
+      drawCircle(c, 430, 470, 20, '#fde68a');
+
+      // d5: 모래성 & 깃발 색상
+      drawRoundRect(c, 555, 455, 110, 75, 10, '#f59e0b');
+      drawRoundRect(c, 585, 420, 50, 45, 8, '#f59e0b');
+      c.strokeStyle = '#334155'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(610, 420); c.lineTo(610, 365); c.stroke();
+      const flagColor = isRight ? diffs[4].rightColor : '#fde047';
+      c.beginPath(); c.moveTo(610, 365); c.lineTo(652, 382); c.lineTo(610, 398); c.closePath();
+      c.fillStyle = flagColor; c.fill(); c.stroke();
+    }
+
+    // 7단계: 고즈넉한 한옥 찻집
+    function drawHanokTea(c, diffs, isRight) {
+      c.fillStyle = '#fef3c7'; c.fillRect(0, 0, 780, 410);
+      c.fillStyle = '#d97706'; c.fillRect(0, 410, 780, 190);
+
+      // d4: 한옥 창문 & 달
+      drawRoundRect(c, 285, 65, 210, 200, 12, '#1e3a8a', '#78350f', 8);
+      if (isRight) {
+        // 초승달
+        drawCircle(c, 390, 165, 42, '#fde047', null, 0);
+        drawCircle(c, 412, 155, 38, '#1e3a8a', null, 0);
+      } else {
+        // 보름달
+        drawCircle(c, 390, 165, 42, '#fde047', '#f59e0b', 4);
+      }
+
+      // d5: 벽면 족자 (매화 vs 대나무)
+      drawRoundRect(c, 95, 100, 100, 210, 6, '#fffbeb', '#78350f', 5);
+      if (isRight) {
+        c.strokeStyle = '#15803d'; c.lineWidth = 8;
+        c.beginPath(); c.moveTo(145, 290); c.lineTo(145, 130); c.stroke();
+        drawEllipse(c, 165, 180, 18, 7, '#22c55e', '#15803d', 2);
+        drawEllipse(c, 125, 220, 18, 7, '#22c55e', '#15803d', 2);
+      } else {
+        drawFlower(c, 145, 195, '#f472b6', '#fde047', 1.1);
+      }
+
+      // 찻상
+      drawRoundRect(c, 175, 445, 360, 85, 16, '#78350f');
+      // d2: 찻주전자 색상
+      const potColor = isRight ? diffs[1].rightColor : '#2dd4bf';
+      drawCircle(c, 245, 415, 36, potColor);
+      drawRoundRect(c, 228, 374, 34, 14, 6, potColor);
+      // d1: 다과 접시 떡 색상
+      drawEllipse(c, 390, 445, 58, 22, '#ffffff');
+      const riceCakeColor = isRight ? diffs[0].rightColor : '#f472b6';
+      drawEllipse(c, 370, 440, 18, 12, riceCakeColor);
+      drawEllipse(c, 410, 440, 18, 12, riceCakeColor);
+
+      // d3: 방석 색상
+      const matColor = isRight ? diffs[2].rightColor : '#3b82f6';
+      drawRoundRect(c, 540, 460, 125, 65, 20, matColor);
+    }
+
+    // 8단계: 향기로운 봄날 꽃밭
+    function drawSpringGarden(c, diffs, isRight) {
+      c.fillStyle = '#e0f2fe'; c.fillRect(0, 0, 780, 340);
+      c.fillStyle = '#86efac'; c.fillRect(0, 340, 780, 260);
+
+      // d5: 무지개 (오른쪽은 사라짐)
+      if (!isRight) {
+        const rbColors = ['#ef4444', '#facc15', '#22c55e', '#3b82f6'];
+        rbColors.forEach((col, i) => {
+          c.strokeStyle = col; c.lineWidth = 12;
+          c.beginPath(); c.arc(575, 220, 110 - i * 14, Math.PI, Math.PI * 2); c.stroke();
+        });
+      }
+      drawCloud(c, 470, 195, 0.9);
+
+      // d4: 울타리
+      const fenceColor = isRight ? diffs[3].rightColor : '#ffffff';
+      for (let i = 0; i < 4; i++) {
+        drawRoundRect(c, 65 + i * 48, 325, 32, 130, 8, fenceColor);
+      }
+
+      // d1: 나비 색상
+      const bfColor = isRight ? diffs[0].rightColor : '#fde047';
+      drawEllipse(c, 205, 175, 24, 18, bfColor);
+      drawEllipse(c, 245, 175, 24, 18, bfColor);
+      drawRoundRect(c, 221, 155, 8, 42, 4, '#1e293b');
+
+      // d2: 가운데 큰 꽃
+      c.strokeStyle = '#15803d'; c.lineWidth = 10;
+      c.beginPath(); c.moveTo(400, 520); c.lineTo(400, 380); c.stroke();
+      const bigFlowerColor = isRight ? diffs[1].rightColor : '#facc15';
+      drawFlower(c, 400, 375, bigFlowerColor, '#78350f', 2.0);
+
+      // d3: 물뿌리개 색상
+      const canColor = isRight ? diffs[2].rightColor : '#22c55e';
+      drawRoundRect(c, 575, 415, 85, 75, 14, canColor);
+      c.strokeStyle = '#334155'; c.lineWidth = 8;
+      c.beginPath(); c.moveTo(575, 450); c.lineTo(525, 415); c.stroke();
+    }
+
+    // 9단계: 우리 동네 버스 정류장
+    function drawBusStop(c, diffs, isRight) {
+      c.fillStyle = '#dbeafe'; c.fillRect(0, 0, 780, 380);
+      c.fillStyle = '#94a3b8'; c.fillRect(0, 380, 780, 220);
+
+      // d1: 신호등
+      drawRoundRect(c, 138, 250, 14, 180, 4, '#475569');
+      drawRoundRect(c, 112, 135, 66, 135, 14, '#1e293b');
+      const lightColor = isRight ? diffs[0].rightColor : '#22c55e';
+      drawCircle(c, 145, 205, 24, lightColor);
+
+      // d5: 정류장 표지판 모양
+      drawRoundRect(c, 248, 240, 14, 190, 4, '#475569');
+      if (isRight) {
+        drawRoundRect(c, 218, 170, 74, 74, 8, '#38bdf8');
+      } else {
+        drawCircle(c, 255, 205, 38, '#38bdf8');
+      }
+
+      // 의자 & d4: 가방 색상
+      drawRoundRect(c, 215, 455, 135, 36, 8, '#b45309');
+      const bagColor = isRight ? diffs[3].rightColor : '#facc15';
+      drawRoundRect(c, 252, 405, 56, 48, 12, bagColor);
+
+      // d3: 버스 색상 & d2: 번호판
+      const busColor = isRight ? diffs[2].rightColor : '#3b82f6';
+      drawRoundRect(c, 405, 255, 310, 195, 24, busColor);
+      drawRoundRect(c, 425, 280, 100, 75, 10, '#e0f2fe');
+      drawRoundRect(c, 540, 280, 155, 75, 10, '#e0f2fe');
+      // 번호판
+      drawRoundRect(c, 495, 270, 105, 46, 8, '#ffffff');
+      c.fillStyle = '#1e293b'; c.font = 'bold 34px Jua, sans-serif'; c.textAlign = 'center';
+      c.fillText(isRight ? '777' : '100', 548, 305);
+      // 바퀴
+      drawCircle(c, 475, 455, 34, '#1e293b');
+      drawCircle(c, 645, 455, 34, '#1e293b');
+    }
+
+    // 10단계: 풍성한 명절 잔칫상
+    function drawHolidayFeast(c, diffs, isRight) {
+      c.fillStyle = '#fef3c7'; c.fillRect(0, 0, 780, 600);
+
+      // 병풍 & d5: 태양 vs 달
+      drawRoundRect(c, 85, 55, 610, 260, 10, '#fffbeb', '#b45309', 6);
+      const sunCol = isRight ? diffs[4].rightColor : '#ef4444';
+      drawCircle(c, 390, 155, 44, sunCol);
+      c.beginPath(); c.moveTo(150, 310); c.lineTo(310, 185); c.lineTo(470, 310); c.fillStyle = '#16a34a'; c.fill();
+
+      // 상
+      drawRoundRect(c, 95, 360, 590, 165, 16, '#92400e');
+
+      // d1: 왼쪽 촛불
+      drawRoundRect(c, 133, 305, 24, 65, 6, '#ffffff');
+      if (!isRight) {
+        drawEllipse(c, 145, 280, 14, 24, '#f97316', '#fde047', 4);
+      }
+
+      // d2: 과일 접시 (빨간 사과 vs 노란 배)
+      drawEllipse(c, 270, 430, 55, 20, '#ffffff');
+      const fCol = isRight ? diffs[1].rightColor : '#ef4444';
+      drawCircle(c, 250, 405, 22, fCol);
+      drawCircle(c, 290, 405, 22, fCol);
+
+      // d3: 전 접시 (동그랑땡 vs 네모 산적)
+      drawEllipse(c, 425, 430, 58, 20, '#ffffff');
+      if (isRight) {
+        drawRoundRect(c, 385, 390, 34, 34, 6, '#eab308');
+        drawRoundRect(c, 430, 390, 34, 34, 6, '#eab308');
+      } else {
+        drawCircle(c, 402, 408, 20, '#eab308');
+        drawCircle(c, 446, 408, 20, '#eab308');
+      }
+
+      // d4: 식혜 그릇 색상
+      const bowlCol = isRight ? diffs[3].rightColor : '#ffffff';
+      drawRoundRect(c, 540, 385, 90, 56, 20, bowlCol);
+    }
+
+    // 11단계: 손주와 즐거운 놀이터
+    function drawPlayground(c, diffs, isRight) {
+      c.fillStyle = '#bae6fd'; c.fillRect(0, 0, 780, 350);
+      c.fillStyle = '#fde68a'; c.fillRect(0, 350, 780, 250);
+
+      // d5: 해님 표정 (선글라스)
+      drawCircle(c, 135, 105, 44, '#fde047', '#f59e0b', 5);
+      if (isRight) {
+        drawRoundRect(c, 107, 92, 24, 16, 4, '#1e293b');
+        drawRoundRect(c, 139, 92, 24, 16, 4, '#1e293b');
+      } else {
+        drawCircle(c, 120, 98, 5, '#1e293b', null, 0);
+        drawCircle(c, 150, 98, 5, '#1e293b', null, 0);
+      }
+
+      // d1: 미끄럼틀 색상
+      const slideColor = isRight ? diffs[0].rightColor : '#facc15';
+      drawRoundRect(c, 115, 290, 30, 190, 8, '#3b82f6');
+      c.beginPath(); c.moveTo(145, 300); c.lineTo(315, 455); c.lineTo(285, 475); c.lineTo(125, 330); c.closePath();
+      c.fillStyle = slideColor; c.fill(); c.strokeStyle = '#334155'; c.lineWidth = 4; c.stroke();
+
+      // d2: 풍선 색상
+      const balloonColor = isRight ? diffs[1].rightColor : '#ef4444';
+      c.strokeStyle = '#475569'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(405, 210); c.lineTo(405, 275); c.stroke();
+      drawEllipse(c, 405, 165, 34, 42, balloonColor);
+
+      // d3: 모래놀이 양동이
+      const bucketColor = isRight ? diffs[2].rightColor : '#3b82f6';
+      drawRoundRect(c, 392, 460, 66, 68, 12, bucketColor);
+
+      // 그네 & d4: 그네 의자 색상
+      c.strokeStyle = '#475569'; c.lineWidth = 10;
+      c.beginPath(); c.moveTo(545, 480); c.lineTo(575, 235); c.lineTo(675, 235); c.lineTo(705, 480); c.stroke();
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(605, 235); c.lineTo(605, 405); c.moveTo(645, 235); c.lineTo(645, 405); c.stroke();
+      const seatColor = isRight ? diffs[3].rightColor : '#ef4444';
+      drawRoundRect(c, 590, 402, 70, 22, 8, seatColor);
+    }
+
+    /* =========================================================================
+     * [6] 메인 렌더링 루프 (좌측/우측 그림 + 동그라미/엑스표/힌트 애니메이션)
+     * ========================================================================= */
+    function renderGame() {
+      const stage = STAGES[currentStageIndex];
+      const now = Date.now();
+
+      // 캔버스 전체 초기화
+      ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      // 1) 좌측 원본 그림 (0 ~ 780)
+      ctx.save();
+      ctx.translate(0, 0);
+      drawStageScene(ctx, stage, false);
+      ctx.restore();
+
+      // 2) 중앙 구분선 (780 ~ 820)
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(PANEL_WIDTH, 0, RIGHT_OFFSET_X - PANEL_WIDTH, LOGICAL_HEIGHT);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.moveTo(LOGICAL_WIDTH / 2, 16);
+      ctx.lineTo(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 16);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3) 우측 변형 그림 (820 ~ 1600)
+      ctx.save();
+      ctx.translate(RIGHT_OFFSET_X, 0);
+      drawStageScene(ctx, stage, true);
+      ctx.restore();
+
+      // 4) 찾은 정답 두 곳 모두(좌측 & 우측)에 동그라미 표시
+      stage.diffs.forEach((diff) => {
+        if (foundDiffIds.has(diff.id)) {
+          drawFoundCircle(diff.x, diff.y, diff.r);
+          drawFoundCircle(diff.x + RIGHT_OFFSET_X, diff.y, diff.r);
+        }
+      });
+
+      // 5) 힌트 반짝임 표시 (우측 그림)
+      if (hintTarget && now < hintTarget.expireAt) {
+        const pulse = 1 + Math.sin(now / 120) * 0.14;
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 10;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(hintTarget.x + RIGHT_OFFSET_X, hintTarget.y, hintTarget.r * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (hintTarget) {
+        hintTarget = null;
+      }
+
+      // 6) 오답 엑스표 표시 (2초간)
+      if (wrongMark && now < wrongMark.expireAt) {
+        drawWrongCross(wrongMark.x, wrongMark.y);
+      } else if (wrongMark) {
+        wrongMark = null;
+      }
+
+      animFrameId = requestAnimationFrame(renderGame);
+    }
+
+    function drawFoundCircle(x, y, r) {
+      ctx.save();
+      // 바깥 흰 테두리 (시인성 극대화)
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.88, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 선명한 초록/빨강 동그라미
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.88, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawWrongCross(x, y) {
+      const size = 38;
+      ctx.save();
+      ctx.lineCap = 'round';
+      // 흰 배경 테두리
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(x - size, y - size); ctx.lineTo(x + size, y + size);
+      ctx.moveTo(x + size, y - size); ctx.lineTo(x - size, y + size);
+      ctx.stroke();
+
+      // 선명한 빨간 X표
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(x - size, y - size); ctx.lineTo(x + size, y + size);
+      ctx.moveTo(x + size, y - size); ctx.lineTo(x - size, y + size);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /* =========================================================================
+     * [7] 터치 및 마우스 클릭 처리 (반응형 좌표 변환)
+     * ========================================================================= */
+    function handleCanvasPointer(event) {
+      if (!isPlaying || isFeedbackActive) return;
+
+      ensureAudioContext();
+      const rect = canvas.getBoundingClientRect();
+      const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+      const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+      // 화면 좌표를 1600x600 논리 좌표로 정확히 변환
+      const x = ((clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+      const y = ((clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+
+      // 왼쪽 그림을 눌렀을 때 친절한 안내
+      if (x < RIGHT_OFFSET_X) {
+        showToast("👉 오른쪽 그림에서 다른 곳을 눌러주세요!");
+        playPopSound();
+        return;
+      }
+
+      // 오른쪽 그림 내부 로컬 좌표 (0 ~ 780)
+      const localX = x - RIGHT_OFFSET_X;
+      const localY = y;
+      const stage = STAGES[currentStageIndex];
+
+      // 틀린 부분 히트 판정 (어르신 터치 편의를 위해 반경에 여유 +15px 부여)
+      let matchedDiff = null;
+      for (const diff of stage.diffs) {
+        const dist = Math.hypot(localX - diff.x, localY - diff.y);
+        if (dist <= diff.r + 15) {
+          matchedDiff = diff;
+          break;
+        }
+      }
+
+      if (matchedDiff) {
+        if (foundDiffIds.has(matchedDiff.id)) {
+          showToast("이미 찾으신 곳이에요! 다른 곳을 찾아보세요 😊");
+          playPopSound();
+          return;
+        }
+        // 정답 처리!
+        onCorrectHit(matchedDiff);
+      } else {
+        // 오답 처리!
+        onWrongHit(x, y);
+      }
+    }
+
+    function onCorrectHit(diff) {
+      foundDiffIds.add(diff.id);
+      score += 20;
+      hintTarget = null;
+      updateHUD();
+
+      // 2초간 박수 & 환호 피드백
+      isFeedbackActive = true;
+      correctDetail.textContent = `찾은 곳: ${diff.name}`;
+      correctOverlay.classList.remove('hidden');
+      spawnConfetti();
+      playCorrectSound();
+
+      setTimeout(() => {
+        correctOverlay.classList.add('hidden');
+        isFeedbackActive = false;
+
+        // 5개 모두 찾았으면 스테이지 클리어!
+        if (foundDiffIds.size >= STAGES[currentStageIndex].diffs.length) {
+          // 남은 시간 보너스 점수
+          score += timeLeft;
+          updateHUD();
+          finishStage(true);
+        }
+      }, FEEDBACK_DURATION);
+    }
+
+    function onWrongHit(canvasX, canvasY) {
+      wrongClicks += 1;
+      score = Math.max(0, score - 5);
+      updateHUD();
+
+      // 2초간 엑스표 & 찌푸린 얼굴 & 삐~ 소리
+      isFeedbackActive = true;
+      wrongMark = { x: canvasX, y: canvasY, expireAt: Date.now() + FEEDBACK_DURATION };
+      wrongOverlay.classList.remove('hidden');
+      playWrongSound();
+
+      setTimeout(() => {
+        wrongOverlay.classList.add('hidden');
+        isFeedbackActive = false;
+      }, FEEDBACK_DURATION);
+    }
+
+    function spawnConfetti() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const emojis = ['🎉', '👏', '✨', '🎊', '🌟'];
+      for (let i = 0; i < 10; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-emoji';
+        el.textContent = emojis[i % emojis.length];
+        el.style.left = (15 + Math.random() * 70) + '%';
+        el.style.top = (35 + Math.random() * 40) + '%';
+        wrapper.appendChild(el);
+        setTimeout(() => el.remove(), 1900);
+      }
+    }
+
+    /* =========================================================================
+     * [8] 게임 흐름 제어 (초기화, 타이머, 힌트, 결과 화면)
+     * ========================================================================= */
+    function loadStage(index, showStartModal = true) {
+      currentStageIndex = index;
+      const stage = STAGES[currentStageIndex];
+
+      clearInterval(timerInterval);
+      foundDiffIds.clear();
+      wrongClicks = 0;
+      score = 0;
+      timeLeft = STAGE_TIME_LIMIT;
+      isPlaying = false;
+      isFeedbackActive = false;
+      wrongMark = null;
+      hintTarget = null;
+
+      stageSelect.value = index;
+      stageDesc.innerHTML = `👉 ${stage.description}`;
+      startStageTitle.textContent = stage.title;
+
+      resultModal.classList.add('hidden');
+      correctOverlay.classList.add('hidden');
+      wrongOverlay.classList.add('hidden');
+      timerBadge.classList.remove('timer-danger');
+      updateHUD();
+
+      if (showStartModal) {
+        startOverlay.classList.remove('hidden');
+      } else {
+        startGame();
+      }
+    }
+
+    function startGame() {
+      ensureAudioContext();
+      playPopSound();
+      startOverlay.classList.add('hidden');
+      isPlaying = true;
+
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!isPlaying || isFeedbackActive) return; // 2초 피드백 중에는 어르신 배려로 시간 잠시 정지
+
+        timeLeft -= 1;
+        updateHUD();
+
+        if (timeLeft <= 10) {
+          timerBadge.classList.add('timer-danger');
+        }
+        if (timeLeft <= 0) {
+          finishStage(false);
+        }
+      }, 1000);
+    }
+
+    function finishStage(isCleared) {
+      isPlaying = false;
+      clearInterval(timerInterval);
+      timerBadge.classList.remove('timer-danger');
+
+      const stage = STAGES[currentStageIndex];
+      const total = stage.diffs.length;
+      const foundCount = foundDiffIds.size;
+      const missedDiffs = stage.diffs.filter(d => !foundDiffIds.has(d.id));
+
+      resultSubtitle.textContent = stage.title;
+      resScore.textContent = `${score}점`;
+      resFound.textContent = `${foundCount} / ${total}`;
+      resWrongClicks.textContent = `${wrongClicks}회`;
+
+      if (isCleared) {
+        resultEmoji.textContent = '🏆🎉';
+        resultTitle.textContent = '완벽합니다! 모두 찾으셨어요!';
+        missedListTitle.textContent = '찾으신 틀린 그림 5곳';
+        missedList.innerHTML = stage.diffs.map((d, i) =>
+          `<li class="flex items-center gap-2 text-emerald-700"><span>⭕</span> <span>${i + 1}. ${d.name}</span></li>`
+        ).join('');
+      } else {
+        resultEmoji.textContent = '⏰😊';
+        resultTitle.textContent = '시간이 끝났어요! 수고하셨습니다!';
+        missedListTitle.textContent = `틀린(못 찾은) 문제 목록 (${missedDiffs.length}곳)`;
+        missedList.innerHTML = missedDiffs.length > 0
+          ? missedDiffs.map((d, i) =>
+              `<li class="flex items-center gap-2 text-rose-600"><span>❌</span> <span>${i + 1}. ${d.name}</span></li>`
+            ).join('')
+          : `<li class="text-emerald-700">모두 찾으셨습니다!</li>`;
+      }
+
+      resultModal.classList.remove('hidden');
+    }
+
+    function updateHUD() {
+      const total = STAGES[currentStageIndex].diffs.length;
+      timerText.textContent = `${timeLeft}초`;
+      foundText.textContent = `${foundDiffIds.size} / ${total}`;
+      scoreText.textContent = `${score}점`;
+    }
+
+    function useHint() {
+      if (!isPlaying || isFeedbackActive) {
+        showToast("먼저 [게임 시작하기]를 눌러주세요!");
+        return;
+      }
+      const stage = STAGES[currentStageIndex];
+      const remaining = stage.diffs.filter(d => !foundDiffIds.has(d.id));
+      if (remaining.length === 0) return;
+
+      const pick = remaining[0];
+      hintTarget = { x: pick.x, y: pick.y, r: pick.r, expireAt: Date.now() + 3500 };
+      playPopSound();
+      showToast(`💡 힌트: "${pick.name.split('(')[0].trim()}" 쪽을 살펴보세요!`);
+    }
+
+    /* =========================================================================
+     * [9] 전면 카메라 PIP 제어 (playsinline, muted 적용)
+     * ========================================================================= */
+    async function toggleCamera() {
+      playPopSound();
+      if (mediaStream) {
+        stopCamera();
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast("이 기기에서는 카메라를 지원하지 않아요. 터치로 즐겨주세요!");
+        return;
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false
+        });
+        cameraVideo.srcObject = mediaStream;
+        cameraVideo.setAttribute('playsinline', '');
+        cameraVideo.muted = true;
+        await cameraVideo.play();
+
+        cameraPip.style.display = 'block';
+        document.getElementById('btnCamera').innerHTML = '<span>📷</span> 얼굴 끄기';
+        showToast("📷 전면 카메라가 켜졌어요! 터치로 게임을 즐겨주세요.");
+      } catch (err) {
+        console.warn("카메라 접근 오류:", err);
+        showToast("카메라 권한이 없어 화면을 열 수 없어요. 마우스·터치로 플레이하세요!");
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+      }
+      cameraVideo.srcObject = null;
+      cameraPip.style.display = 'none';
+      document.getElementById('btnCamera').innerHTML = '<span>📷</span> 내 얼굴 보기';
+    }
+
+    /* =========================================================================
+     * [10] 토스트 알림 및 반응형 캔버스 초기화
+     * ========================================================================= */
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.style.opacity = '1';
+      box.style.transform = 'translate(-50%, 0)';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.style.opacity = '0';
+        box.style.transform = 'translate(-50%, -10px)';
+      }, 2500);
+    }
+
+    function resizeCanvas() {
+      // 논리 해상도는 1600x600(8:3)으로 고정하고 CSS가 반응형 크기를 맞춤
+      canvas.width = LOGICAL_WIDTH;
+      canvas.height = LOGICAL_HEIGHT;
+    }
+
+    /* =========================================================================
+     * [11] 이벤트 바인딩 & 앱 시작
+     * ========================================================================= */
+    function initApp() {
+      // 스테이지 드롭다운 채우기
+      STAGES.forEach((st, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = st.title;
+        stageSelect.appendChild(opt);
+      });
+
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // 마우스 & 터치 통합 이벤트 (중복 방지 위해 pointerdown 사용)
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handleCanvasPointer(e);
+      });
+
+      stageSelect.addEventListener('change', (e) => {
+        loadStage(Number(e.target.value), true);
+      });
+
+      document.getElementById('btnStartGame').addEventListener('click', startGame);
+      document.getElementById('btnHint').addEventListener('click', useHint);
+      document.getElementById('btnRestart').addEventListener('click', () => loadStage(currentStageIndex, false));
+      document.getElementById('btnNextStage').addEventListener('click', () => {
+        const nextIdx = (currentStageIndex + 1) % STAGES.length;
+        loadStage(nextIdx, true);
+      });
+
+      document.getElementById('btnSound').addEventListener('click', (e) => {
+        soundEnabled = !soundEnabled;
+        e.currentTarget.innerHTML = soundEnabled ? '<span>🔊</span> 소리 켜짐' : '<span>🔇</span> 소리 꺼짐';
+        if (soundEnabled) playPopSound();
+      });
+
+      document.getElementById('btnCamera').addEventListener('click', toggleCamera);
+      document.getElementById('btnCloseCamera').addEventListener('click', stopCamera);
+
+      document.getElementById('btnModalRetry').addEventListener('click', () => {
+        loadStage(currentStageIndex, false);
+      });
+
+      document.getElementById('btnModalNext').addEventListener('click', () => {
+        const nextIdx = (currentStageIndex + 1) % STAGES.length;
+        loadStage(nextIdx, true);
+      });
+
+      loadStage(0, true);
+      renderGame();
+    }
+
+    window.onload = initApp;
+  </script>
+</body>
+</html>
